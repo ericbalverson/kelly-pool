@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kelly pool</title>
+<meta name="claude:search" content="A pass-the-phone game helper for kelly pool, also called pea pool or pill pool. Each player spins for a secret ball from 1 to 15 with no repeats, then a shared rack of 15 billiard balls appears. Tap a ball when it is sunk and it disappears; if it was someone's ball, their name fills the screen. Green felt table with wooden rails.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Karla:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--felt:#0c6b4a;--deep:#084c35;--wood:#5a2d18;--ink:#fffdf4;--soft:#cfe6da;--red:#d8262c;--chalk:#8fd0f5}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--felt);color:var(--ink);font:17px/1.5 Karla,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font:400 clamp(32px,9vw,48px)/1.05 "Bowlby One",Impact,sans-serif;margin:0;overflow-wrap:anywhere}
+p{margin:0}
+button,input{font:700 17px/1.2 Karla,system-ui,sans-serif;color:inherit;min-height:48px;border-radius:10px;border:0;padding:10px 18px}
+button{cursor:pointer;background:var(--deep)}
+button.go{background:var(--ink);color:#12231c;min-height:56px;font-size:19px}
+button.link{background:none;text-decoration:underline;text-underline-offset:4px}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--chalk);outline-offset:3px}
+[hidden]{display:none!important}
+#app{min-height:100%;border:clamp(10px,2.5vw,20px) solid var(--wood);background:radial-gradient(circle at 50% 35%,#12805a,var(--felt) 60%,#095a3e);box-shadow:inset 0 0 0 4px #3b1b0d,inset 0 10px 24px #0006;padding:clamp(22px,5vw,44px) clamp(16px,5vw,48px);display:grid;align-content:center;justify-items:center;gap:22px;text-align:center}
+.ball{--c:#fff;position:relative;display:grid;place-items:center;width:var(--s);height:var(--s);border-radius:50%;background:radial-gradient(circle at 32% 24%,#fff 0 4%,#fff6 11%,#fff0 34%),radial-gradient(circle at 40% 34%,#0000 42%,#0008 100%),var(--c);box-shadow:0 calc(var(--s)*.09) calc(var(--s)*.12) #0007;flex:none}
+.ball.st{background:radial-gradient(circle at 32% 24%,#fff 0 4%,#fff6 11%,#fff0 34%),radial-gradient(circle at 40% 34%,#0000 42%,#0007 100%),linear-gradient(#fffaf0 22%,var(--c) 22% 78%,#fffaf0 78%)}
+.ball i{display:grid;place-items:center;width:46%;height:46%;border-radius:50%;background:#fffaf0;color:#111;font:700 calc(var(--s)*.27)/1 Karla,sans-serif}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<style>
+.names{display:grid;gap:10px;width:min(100%,400px)}
+.names div{display:flex;gap:8px}
+.names input{flex:1;background:var(--ink);color:#12231c;font-size:18px}
+.names input::placeholder{color:#5d6d65}
+.names button{width:48px;padding:0;font-size:22px}
+.err{color:#ffe1a8;font-weight:700}
+.lead{color:var(--soft);max-width:34ch}
+.big{--s:min(58vw,260px)}
+.rolling{animation:roll .35s linear infinite}
+@keyframes roll{50%{transform:translateY(-10px) rotate(8deg)}}
+.col{display:grid;gap:12px;width:min(100%,400px)}
+.rack{--s:min(15.2vw,86px);display:grid;gap:calc(var(--s)*.06);justify-items:center}
+.rack div{display:flex;gap:calc(var(--s)*.06)}
+.rack button{padding:0;min-height:0;border-radius:50%;transition:transform .12s}
+.rack button:active{transform:scale(.93)}
+.rack .gone{visibility:hidden}
+.rack .drop{animation:drop .45s ease-in forwards;pointer-events:none}
+@keyframes drop{to{transform:scale(.1) rotate(200deg);opacity:0}}
+.who{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0;padding:0}
+.who li{background:var(--deep);border-radius:10px;padding:7px 14px;font-weight:700;overflow-wrap:anywhere}
+.who .out{background:#0003;color:var(--soft)}.who .out b{text-decoration:line-through}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+dialog{border:0;padding:24px;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:var(--red);color:#fff;text-align:center}
+dialog[open]{display:grid;align-content:center;justify-items:center;gap:20px}
+dialog.calm{background:var(--deep)}dialog.calm button:not(.go){background:var(--felt)}
+dialog.win{background:#f4c21b;color:#1b1608}
+dialog h2{font-size:clamp(40px,13vw,104px)}
+dialog p{font-size:20px;font-weight:700;max-width:30ch}
+dialog .ball{--s:min(34vw,150px)}
+dialog button:not(.go):not(.link){background:#0003}
+</style>
+<main id="app"></main>
+<dialog id="pop" aria-live="assertive"></dialog>
+<script>
+{
+const KEY='cutthroat-v1',$=s=>document.querySelector(s),app=$('#app'),pop=$('#pop');
+const COL=['#f5bd12','#1746a8','#d3222a','#5b2a86','#ee6a17','#0f7a3d','#7d1a22','#17171a'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ball=(n,cls='')=>`<span class="ball ${n>8?'st':''} ${cls}" style="--c:${n?COL[(n-1)%8]:'#fffaf0'}">${n?`<i>${n}</i>`:''}</span>`;
+const fresh=names=>({phase:'setup',names,nums:[],turn:0,sunk:[]});
+let S=fresh(['','','']),busy=false,timer=0;
+
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const rand=n=>{const a=new Uint32Array(1),lim=2**32-2**32%n;do crypto.getRandomValues(a);while(a[0]>=lim);return a[0]%n};
+const pick=()=>{const free=[];for(let n=1;n<16;n++)if(!S.nums.includes(n))free.push(n);return free[rand(free.length)]};
+const alive=()=>S.names.filter((_,i)=>!S.sunk.includes(S.nums[i]));
+const on=(id,fn)=>{const e=document.getElementById(id);if(e)e.onclick=fn};
+const go=()=>{save();render()};
+
+function render(){({setup,draw,table})[S.phase]()}
+
+function setup(focus){
+  app.innerHTML=`<h1>Kelly pool</h1><p class="lead">Add everyone playing. You will each spin for a secret ball, then pass the phone.</p>
+  <div class="names">${S.names.map((n,i)=>`<div><input id="n${i}" maxlength="18" autocomplete="off" aria-label="Player ${i+1} name" placeholder="Player ${i+1}" value="${esc(n)}">${S.names.length>2?`<button data-x="${i}" aria-label="Remove player ${i+1}">×</button>`:''}</div>`).join('')}
+  ${S.names.length<15?'<button id="add" style="width:100%;font-size:17px">Add a player</button>':''}</div>
+  <p class="err" id="err" role="alert" hidden></p><div class="col"><button class="go" id="start">Start spinning</button></div>`;
+  S.names.forEach((_,i)=>{const e=$('#n'+i);e.oninput=()=>{S.names[i]=e.value;save()};
+    e.onkeydown=k=>{if(k.key==='Enter'){const x=$('#n'+(i+1));x?x.focus():e.blur()}}});
+  app.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{S.names.splice(+b.dataset.x,1);save();setup()});
+  on('add',()=>{S.names.push('');save();setup(S.names.length-1)});
+  on('start',()=>{
+    const names=S.names.map((n,i)=>n.trim()||'Player '+(i+1));
+    if(new Set(names.map(n=>n.toLowerCase())).size<names.length){const e=$('#err');e.textContent='Two players have the same name. Change one so you can tell them apart.';e.hidden=false;return}
+    S={...fresh(names),phase:'draw'};go()});
+  if(focus!=null)$('#n'+focus).focus();
+}
+
+function draw(){
+  const name=esc(S.names[S.turn]),has=S.nums[S.turn]!=null;
+  app.innerHTML=`<p class="lead">Player ${S.turn+1} of ${S.names.length}. Everyone else, look away.</p><h1>${name}</h1>
+  <div id="spot" class="big">${ball(0)}</div><p class="lead" id="msg" role="status">${has?'You already have a ball.':'Spin to get your secret ball.'}</p>
+  <div class="col"><button class="go" id="spin">${has?'Show my ball':'Spin'}</button></div>`;
+  const reveal=()=>{
+    const n=S.nums[S.turn],last=S.turn===S.names.length-1,b=$('#spin');
+    $('#spot').className='big';$('#spot').innerHTML=ball(n);
+    $('#msg').textContent=`You are the ${n}. Remember it and keep it quiet.`;
+    b.disabled=false;b.textContent=last?'Hide it and rack them up':'Hide it and pass the phone';
+    b.onclick=()=>{if(last)S.phase='table';else S.turn++;go()};
+  };
+  on('spin',()=>{
+    if(has)return reveal();
+    S.nums[S.turn]=pick();save();
+    if(matchMedia('(prefers-reduced-motion:reduce)').matches)return reveal();
+    const b=$('#spin');b.disabled=true;b.textContent='Spinning';$('#msg').textContent='Round and round';
+    $('#spot').classList.add('rolling');
+    let wait=45,prev=0;
+    const step=()=>{ // shows any of the 15 so the spin never hints at what is taken
+      if(wait>330)return reveal();
+      let n;do n=1+rand(15);while(n===prev);prev=n;
+      $('#spot').innerHTML=ball(n);wait*=1.11;timer=setTimeout(step,wait)};
+    step()});
+}
+
+function table(drop){
+  let n=0;
+  const rows=[1,2,3,4,5].map(r=>`<div>${Array.from({length:r},()=>{n++;const d=S.sunk.includes(n);
+    return `<button data-b="${n}" aria-label="Sink ball ${n}" class="${d?(n===drop?'drop':'gone'):''}" ${d?'disabled style="opacity:1"':''}>${ball(n)}</button>`}).join('')}</div>`).join('');
+  const left=alive(),lastBall=S.sunk.at(-1);
+  app.innerHTML=`<h1>${left.length===1?esc(left[0])+' wins':'Tap a ball when it drops'}</h1><div class="rack">${rows}</div>
+  <p class="lead" role="status">${lastBall?`Last sunk: the ${lastBall}. ${15-S.sunk.length} on the table.`:'All 15 on the table.'}</p>
+  <ul class="who" aria-label="Players">${S.names.map((p,i)=>{const o=S.sunk.includes(S.nums[i]);return `<li class="${o?'out':''}"><b>${esc(p)}</b>${o?' had the '+S.nums[i]:''}</li>`}).join('')}</ul>
+  <div class="row"><button id="undo" ${S.sunk.length?'':'disabled'}>Undo last ball</button><button id="peek">Forgot your number?</button><button id="new">New game</button></div>`;
+  app.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>sink(+b.dataset.b));
+  on('undo',undo);on('peek',peek);on('new',ask);
+}
+
+function undo(){S.sunk.pop();close();go()}
+function close(){if(pop.open)pop.close();pop.innerHTML=''}
+function show(cls,html){pop.className=cls;pop.innerHTML=html;if(!pop.open)pop.showModal()}
+
+function sink(n){
+  if(busy||S.sunk.includes(n))return;
+  const before=alive().length;
+  S.sunk.push(n);save();table(n);
+  const i=S.nums.indexOf(n);
+  if(i<0||before<2)return;
+  busy=true;
+  setTimeout(()=>{busy=false;
+    const left=alive();
+    show('',`${ball(n)}<h2>${esc(S.names[i])}</h2><p>The ${n} was yours. You are out. ${left.length>1?left.length+' players left.':''}</p>
+    <button class="go" id="ok">${left.length>1?'Keep playing':'See who won'}</button><button id="oops">Wrong ball, undo</button>`);
+    on('ok',()=>left.length>1?close():win());on('oops',undo);
+  },450);
+}
+
+function win(){
+  const w=alive()[0],n=S.nums[S.names.indexOf(w)];
+  show('win',`${ball(n)}<h2>${esc(w)} wins</h2><p>Last one standing, with the ${n} still on the table.</p>
+  <button class="go" id="again">Play again, same players</button><button id="back">Back to the table</button>`);
+  on('again',again);on('back',close);
+}
+function again(){close();S={...fresh(S.names),phase:'draw'};go()}
+function ask(){
+  show('calm',`<h2>New game?</h2><p>This clears the current table.</p><button class="go" id="again">Same players</button><button id="change">Change players</button><button class="link" id="back">Cancel</button>`);
+  on('again',again);on('change',()=>{close();S=fresh(S.names);go()});on('back',close);
+}
+function peek(){
+  const list=S.names.map((p,i)=>[p,i]).filter(([,i])=>!S.sunk.includes(S.nums[i]));
+  show('calm',`<h2>Who forgot?</h2><p>Take the phone somewhere private first.</p><div class="col">${list.map(([p,i])=>`<button data-p="${i}">${esc(p)}</button>`).join('')}</div><button class="link" id="back">Cancel</button>`);
+  on('back',close);
+  pop.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const i=+b.dataset.p;
+    show('calm',`<h2>${esc(S.names[i])}</h2><p>Only you should be looking.</p><button class="go" id="see">Show my ball</button><button class="link" id="back">Cancel</button>`);
+    on('back',close);
+    on('see',()=>{show('calm',`${ball(S.nums[i])}<p>You are the ${S.nums[i]}.</p><button class="go" id="back">Hide it</button>`);on('back',close)})});
+}
+
+const ok=d=>d&&['setup','draw','table'].includes(d.phase)&&Array.isArray(d.names)&&d.names.length>1&&Array.isArray(d.nums)&&Array.isArray(d.sunk);
+const start=d=>{
+  let old;try{old=JSON.parse(localStorage.getItem(KEY))}catch{}
+  if(ok(d))S=d;else if(ok(old))S=old;
+  clearTimeout(timer);render()};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>S);
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body></html>
