@@ -1,6 +1,6 @@
 // The ways to play: names, rules and player limits shown on the home screen and in games.
-// The ids must match VARIANTS in api/_game.js, which does the refereeing.
-window.KellyRules = (() => {
+// The ids must match VARIANTS in game.js, which does the refereeing.
+export const Rules = (() => {
   const foul = 'Foul: any ball you sank comes back up on the foot spot, so tap undo. The next player can shoot or make you shoot again.';
   const scratch = 'Scratch: same as a foul, but the cue ball is played from behind the head string.';
   const rack = 'Rack all 15 with the 1 in front, the 2 and 3 in the back corners and the 15 in the middle.';

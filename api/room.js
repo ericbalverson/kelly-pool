@@ -1,4 +1,4 @@
-import { GameError, act, cleanCode, createRoom, newCode, viewFor } from './_game.js';
+import { GameError, act, cleanCode, createRoom, newCode, viewFor } from '../game.js';
 import { create, read, tooMany, update } from './_store.js';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });

@@ -1,7 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { VARIANTS, act, createRoom, nobodyWon, viewFor, winnerOf } from '../api/_game.js';
+import { Rules } from '../rules.js';
+import { VARIANTS, act, createRoom, nobodyWon, viewFor, winnerOf } from '../game.js';
 
 const T = i => 'token-for-player-number-' + i;
 const full = (n, variant = 'last') => {
@@ -79,9 +79,8 @@ const sink = (r, i, by) => { const ball = r.players[i].ball; act(r, { type: 'sin
 const scores = r => viewFor(r, T(0)).players.map(p => p.score);
 
 test('the rules text covers exactly the games the server referees', () => {
-  const w = {}; new Function('window', readFileSync(new URL('../rules.js', import.meta.url), 'utf8'))(w);
-  assert.deepEqual(w.KellyRules.all.map(v => v.id).sort(), Object.keys(VARIANTS).sort());
-  for (const v of w.KellyRules.all) assert.equal(v.players, '2 to ' + VARIANTS[v.id].max);
+  assert.deepEqual(Rules.all.map(v => v.id).sort(), Object.keys(VARIANTS).sort());
+  for (const v of Rules.all) assert.equal(v.players, '2 to ' + VARIANTS[v.id].max);
 });
 
 test('classic: your own ball wins, someone else sinking it does not', () => {

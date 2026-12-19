@@ -15,7 +15,7 @@ createServer(async (req, res) => {
     res.writeHead(r.status, Object.fromEntries(r.headers));
     return res.end(await r.text());
   }
-  const file = { '/': 'index.html', '/online.js': 'online.js', '/rules.js': 'rules.js', '/qr.js': 'qr.js' }[url.pathname];
+  const file = { '/': 'index.html', '/play.js': 'play.js', '/game.js': 'game.js', '/rules.js': 'rules.js', '/qr.js': 'qr.js' }[url.pathname];
   if (!file) return res.writeHead(404).end();
   res.writeHead(200, { 'Content-Type': TYPES[file.split('.').pop()] });
   res.end(await readFile(new URL(file, root)));

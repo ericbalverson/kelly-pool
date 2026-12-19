@@ -1,5 +1,11 @@
-// Game rules for shared rooms. Pure functions: no storage and no HTTP in here.
-import { randomInt, randomUUID } from 'node:crypto';
+// The referee. The server runs this for shared games and the browser runs it for pass-the-phone,
+// so there is one set of rules. Pure functions: no storage, no HTTP, nothing Node-only.
+const randomInt = n => {
+  const a = new Uint32Array(1), limit = 2 ** 32 - 2 ** 32 % n;
+  do crypto.getRandomValues(a); while (a[0] >= limit);
+  return a[0] % n;
+};
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('');
 
 // `ask`: what the phones must ask when a secret ball drops. Nothing for 'last', because it does not matter who sank it.
 export const VARIANTS = {
@@ -111,7 +117,7 @@ export function act(room, a, token) {
     if (room.players.length >= kind(room).max) throw new GameError(409, `This game is full. It takes ${kind(room).max} players at most.`);
     if (room.players.some(p => p.name.toLowerCase() === name.toLowerCase()))
       throw new GameError(409, `Someone in this game is already called ${name}. Add an initial so people can tell you apart.`);
-    const p = { id: randomUUID().slice(0, 8), token, name, ball: null, in: room.phase !== 'table' };
+    const p = { id: newId(), token, name, ball: null, in: room.phase !== 'table' };
     room.players.push(p);
     room.host ??= p.id;
     return room;
