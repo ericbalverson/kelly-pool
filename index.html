@@ -2,6 +2,9 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kelly pool</title>
+<meta name="description" content="Everyone gets a secret ball. Last one still on the table wins.">
+<meta property="og:title" content="Kelly pool">
+<meta property="og:description" content="Everyone gets a secret ball. Last one still on the table wins.">
 <meta name="claude:search" content="A pass-the-phone game helper for kelly pool, also called pea pool or pill pool. Each player spins for a secret ball from 1 to 15 with no repeats, then a shared rack of 15 billiard balls appears. Tap a ball when it is sunk and it disappears; if it was someone's ball, their name fills the screen. Green felt table with wooden rails.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Karla:wght@400;700&display=swap">
 <style>
@@ -56,9 +59,22 @@ dialog h2{font-size:clamp(40px,13vw,104px)}
 dialog p{font-size:20px;font-weight:700;max-width:30ch}
 dialog .ball{--s:min(34vw,150px)}
 dialog button:not(.go):not(.link){background:#0003}
+.join{display:flex;gap:8px;width:min(100%,400px)}
+.join input,.field{flex:1;background:var(--ink);color:#12231c;font-size:18px}
+.join input{text-transform:uppercase}.join input::placeholder{text-transform:none}
+.join input::placeholder,.field::placeholder{color:#5d6d65}
+.code{letter-spacing:.12em;margin-right:-.12em}
+.qr{width:min(52vw,210px);border-radius:10px;overflow:hidden;background:#fff}
+.qr svg{display:block;width:100%;height:auto}
+.people li{display:flex;align-items:center;gap:.35em;min-height:44px}
+.people button{min-height:44px;width:44px;margin:-7px -14px -7px 0;padding:0;background:none;font-size:22px}
+#net{position:fixed;inset:0 0 auto;z-index:2;background:#ffe1a8;color:#2a1c05;font-weight:700;text-align:center;padding:10px 16px}
 </style>
+<div id="net" role="status" hidden></div>
 <main id="app"></main>
 <dialog id="pop" aria-live="assertive"></dialog>
+<script src="/qr.js"></script>
+<script src="/online.js"></script>
 <script>
 {
 const KEY='cutthroat-v1',$=s=>document.querySelector(s),app=$('#app'),pop=$('#pop');
@@ -81,7 +97,8 @@ function setup(focus){
   app.innerHTML=`<h1>Kelly pool</h1><p class="lead">Add everyone playing. You will each spin for a secret ball, then pass the phone.</p>
   <div class="names">${S.names.map((n,i)=>`<div><input id="n${i}" maxlength="18" autocomplete="off" aria-label="Player ${i+1} name" placeholder="Player ${i+1}" value="${esc(n)}">${S.names.length>2?`<button data-x="${i}" aria-label="Remove player ${i+1}">×</button>`:''}</div>`).join('')}
   ${S.names.length<15?'<button id="add" style="width:100%;font-size:17px">Add a player</button>':''}</div>
-  <p class="err" id="err" role="alert" hidden></p><div class="col"><button class="go" id="start">Start spinning</button></div>`;
+  <p class="err" id="err" role="alert" hidden></p><div class="col"><button class="go" id="start">Start spinning</button></div><button class="link" id="home">Back</button>`;
+  on('home',()=>online.home());
   S.names.forEach((_,i)=>{const e=$('#n'+i);e.oninput=()=>{S.names[i]=e.value;save()};
     e.onkeydown=k=>{if(k.key==='Enter'){const x=$('#n'+(i+1));x?x.focus():e.blur()}}});
   app.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{S.names.splice(+b.dataset.x,1);save();setup()});
@@ -172,11 +189,14 @@ function peek(){
     on('see',()=>{show('calm',`${ball(S.nums[i])}<p>You are the ${S.nums[i]}.</p><button class="go" id="back">Hide it</button>`);on('back',close)})});
 }
 
+const online=KellyOnline({app,pop,ball,esc,on,show,close,passPhone:()=>{S.phase='setup';go()}});
 const ok=d=>d&&['setup','draw','table'].includes(d.phase)&&Array.isArray(d.names)&&d.names.length>1&&Array.isArray(d.nums)&&Array.isArray(d.sunk);
 const start=d=>{
   let old;try{old=JSON.parse(localStorage.getItem(KEY))}catch{}
   if(ok(d))S=d;else if(ok(old))S=old;
-  clearTimeout(timer);render()};
+  clearTimeout(timer);
+  const room=new URLSearchParams(location.search).get('room')?.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(room)online.open(room);else if(S.phase==='setup')online.home();else render()};
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>S);
 hot?.ready?hot.ready(start):start(hot?.data??{});

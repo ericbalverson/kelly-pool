@@ -1,0 +1,12 @@
+{
+  "name": "kelly-pool",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node test/server.mjs",
+    "test": "node --test test/game.test.mjs"
+  },
+  "dependencies": {
+    "redis": "^6.4.0"
+  }
+}
