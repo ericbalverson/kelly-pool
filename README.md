@@ -4,6 +4,7 @@ Secret balls and a shared rack for kelly pool. Live at https://kellypool.vercel.
 
 - `index.html`: the page, and pass-one-phone mode (works without the server)
 - `online.js`: shared games, one phone each
+- `rules.js`: the ways to play and their rules text. What each one does is in `api/_game.js`
 - `api/room.js`: the only endpoint. Rules are in `api/_game.js`, Redis in `api/_store.js`
 - `qr.js`: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT
 

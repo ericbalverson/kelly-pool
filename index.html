@@ -2,9 +2,9 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kelly pool</title>
-<meta name="description" content="Everyone gets a secret ball. Last one still on the table wins.">
+<meta name="description" content="Everyone gets a secret ball. Five ways to play, and your phones keep track.">
 <meta property="og:title" content="Kelly pool">
-<meta property="og:description" content="Everyone gets a secret ball. Last one still on the table wins.">
+<meta property="og:description" content="Everyone gets a secret ball. Five ways to play, and your phones keep track.">
 <meta name="claude:search" content="A pass-the-phone game helper for kelly pool, also called pea pool or pill pool. Each player spins for a secret ball from 1 to 15 with no repeats, then a shared rack of 15 billiard balls appears. Tap a ball when it is sunk and it disappears; if it was someone's ball, their name fills the screen. Green felt table with wooden rails.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Karla:wght@400;700&display=swap">
 <style>
@@ -52,7 +52,7 @@ button:disabled{opacity:.55;cursor:default}
 .who .out{background:#0003;color:var(--soft)}.who .out b{text-decoration:line-through}
 .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 dialog{border:0;padding:24px;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:var(--red);color:#fff;text-align:center}
-dialog[open]{display:grid;align-content:center;justify-items:center;gap:20px}
+dialog[open]{display:grid;align-content:safe center;justify-items:center;gap:20px}
 dialog.calm{background:var(--deep)}dialog.calm button:not(.go){background:var(--felt)}
 dialog.win{background:#f4c21b;color:#1b1608}
 dialog h2{font-size:clamp(40px,13vw,104px)}
@@ -64,6 +64,25 @@ dialog button:not(.go):not(.link){background:#0003}
 .join input,.field{flex:1;background:var(--ink);color:#12231c;font-size:18px}
 .join input{text-transform:uppercase}.join input::placeholder{text-transform:none}
 .join input::placeholder,.field::placeholder{color:#5d6d65}
+.ways{width:min(100%,400px);text-align:left;display:grid;gap:8px;margin-top:14px}
+.ways h2{font-size:26px;text-align:center;margin-bottom:6px}
+.ways details{background:var(--deep);border-radius:10px;padding:0 16px}
+.ways summary{cursor:pointer;padding:12px 0;min-height:48px;border-radius:10px}
+.ways summary span{display:block;color:var(--soft)}
+.ways details>p{color:var(--soft);font-weight:700}
+.ways ul,.rules ul{text-align:left;margin:8px 0 16px;padding-left:20px;display:grid;gap:8px}
+.bar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 14px;font-weight:700;font-size:19px}
+.bar button{min-height:44px;padding:6px 16px}
+.bar span{background:#ffe1a8;color:#2a1c05;border-radius:8px;padding:2px 10px;font-size:16px}
+.pick{width:min(100%,400px);display:grid;gap:4px;justify-items:center}
+.pick span,.pick p{color:var(--soft)}.pick b{font-size:20px}.pick .row{margin-top:6px}
+.who i{font-style:normal;font-variant-numeric:tabular-nums}
+dialog .who li{background:#0002}
+dialog.rules h2{font-size:clamp(32px,9vw,48px)}
+dialog.rules ul{max-width:40ch;font-size:18px}
+dialog.rules [data-v]{text-align:left;font-weight:400}
+dialog.rules [data-v] b,dialog.rules [data-v] span{display:block}
+dialog.rules [data-v][aria-pressed=true]{outline:3px solid var(--ink)}
 .code{letter-spacing:.12em;margin-right:-.12em}
 .qr{width:min(52vw,210px);border-radius:10px;overflow:hidden;background:#fff}
 .qr svg{display:block;width:100%;height:auto}
@@ -75,6 +94,7 @@ dialog button:not(.go):not(.link){background:#0003}
 <main id="app"></main>
 <dialog id="pop" aria-live="assertive"></dialog>
 <script src="/qr.js"></script>
+<script src="/rules.js"></script>
 <script src="/online.js"></script>
 <script>
 {
@@ -95,7 +115,7 @@ const go=()=>{save();render()};
 function render(){({setup,draw,table})[S.phase]()}
 
 function setup(focus){
-  app.innerHTML=`<h1>Kelly pool</h1><p class="lead">Add everyone playing. You will each spin for a secret ball, then pass the phone.</p>
+  app.innerHTML=`<h1>Kelly pool</h1><p class="lead">Add everyone playing. You will each spin for a secret ball, then pass the phone. This plays Last ball standing.</p>
   <div class="names">${S.names.map((n,i)=>`<div><input id="n${i}" maxlength="18" autocomplete="off" aria-label="Player ${i+1} name" placeholder="Player ${i+1}" value="${esc(n)}">${S.names.length>2?`<button data-x="${i}" aria-label="Remove player ${i+1}">×</button>`:''}</div>`).join('')}
   ${S.names.length<15?'<button id="add" style="width:100%;font-size:17px">Add a player</button>':''}</div>
   <p class="err" id="err" role="alert" hidden></p><div class="col"><button class="go" id="start">Start spinning</button></div><button class="link" id="home">Back</button>`;
@@ -142,17 +162,19 @@ function table(drop){
   const rows=[1,2,3,4,5].map(r=>`<div>${Array.from({length:r},()=>{n++;const d=S.sunk.includes(n);
     return `<button data-b="${n}" aria-label="Sink ball ${n}" class="${d?(n===drop?'drop':'gone'):''}" ${d?'disabled style="opacity:1"':''}>${ball(n)}</button>`}).join('')}</div>`).join('');
   const left=alive(),lastBall=S.sunk.at(-1);
-  app.innerHTML=`<h1>${left.length===1?esc(left[0])+' wins':'Tap a ball when it drops'}</h1><div class="rack">${rows}</div>
+  app.innerHTML=`${KellyRules.bar('last')}<h1>${left.length===1?esc(left[0])+' wins':'Tap a ball when it drops'}</h1><div class="rack">${rows}</div>
   <p class="lead" role="status">${lastBall?`Last sunk: the ${lastBall}. ${15-S.sunk.length} on the table.`:'All 15 on the table.'}</p>
   <ul class="who" aria-label="Players">${S.names.map((p,i)=>{const o=S.sunk.includes(S.nums[i]);return `<li class="${o?'out':''}"><b>${esc(p)}</b>${o?' had the '+S.nums[i]:''}</li>`}).join('')}</ul>
   <div class="row"><button id="undo" ${S.sunk.length?'':'disabled'}>Undo last ball</button><button id="peek">Forgot your number?</button><button id="new">New game</button></div>`;
   app.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>sink(+b.dataset.b));
-  on('undo',undo);on('peek',peek);on('new',ask);
+  on('undo',undo);on('peek',peek);on('new',ask);on('rules',()=>rules('last'));
 }
 
 function undo(){S.sunk.pop();close();go()}
 function close(){if(pop.open)pop.close();pop.innerHTML=''}
 function show(cls,html){pop.className=cls;pop.innerHTML=html;if(!pop.open)pop.showModal()}
+
+function rules(id){show('calm rules',KellyRules.page(id));pop.scrollTop=0;on('back',close)}
 
 function sink(n){
   if(busy||S.sunk.includes(n))return;
@@ -190,7 +212,7 @@ function peek(){
     on('see',()=>{show('calm',`${ball(S.nums[i])}<p>You are the ${S.nums[i]}.</p><button class="go" id="back">Hide it</button>`);on('back',close)})});
 }
 
-const online=KellyOnline({app,pop,ball,esc,on,show,close,passPhone:()=>{S.phase='setup';go()}});
+const online=KellyOnline({app,pop,ball,esc,on,show,close,rules,passPhone:()=>{S.phase='setup';go()}});
 const ok=d=>d&&['setup','draw','table'].includes(d.phase)&&Array.isArray(d.names)&&d.names.length>1&&Array.isArray(d.nums)&&Array.isArray(d.sunk);
 const start=d=>{
   let old;try{old=JSON.parse(localStorage.getItem(KEY))}catch{}

@@ -1,5 +1,6 @@
 // Shared games: everyone on their own phone. index.html hands over its helpers and calls home() or open().
-window.KellyOnline = ({ app, pop, ball, esc, on, show, close, passPhone }) => {
+window.KellyOnline = ({ app, pop, ball, esc, on, show, close, passPhone, rules }) => {
+  const R = window.KellyRules;
   const $ = s => document.querySelector(s);
   const net = $('#net');
   const store = {
@@ -17,6 +18,7 @@ window.KellyOnline = ({ app, pop, ball, esc, on, show, close, passPhone }) => {
   let held = false;            // a spin or reveal is on screen, so do not redraw under it
   let shown = null;            // { g, sunk } as last drawn, to work out what just dropped
   let popups = [], popBall = 0;
+  let popKind = '';            // 'ask5' or 'end' while one of those is on screen
 
   // ---------- talking to the server ----------
   async function call(path, opts = {}, useToken = token) {
@@ -86,12 +88,13 @@ window.KellyOnline = ({ app, pop, ball, esc, on, show, close, passPhone }) => {
 
   // ---------- before the game ----------
   function home(err) {
-    app.innerHTML = `<h1>Kelly pool</h1><p class="lead">Everyone gets a secret ball. Last one still on the table wins.</p>
+    app.innerHTML = `<h1>Kelly pool</h1><p class="lead">Everyone gets a secret ball. Five ways to play, and your phones keep track.</p>
     ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}
     <div class="col"><button class="go" id="host">Host a game</button>
     <p class="lead">Send a link and everyone plays on their own phone.</p></div>
     <form class="join" id="join"><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Game code" placeholder="Game code"><button>Join</button></form>
-    <button class="link" id="pass">Pass one phone around instead</button>`;
+    <button class="link" id="pass">Pass one phone around instead</button>
+    ${R.home()}`;
     on('host', () => nameScreen(''));
     on('pass', passPhone);
     $('#join').onsubmit = e => {
@@ -141,9 +144,14 @@ window.KellyOnline = ({ app, pop, ball, esc, on, show, close, passPhone }) => {
   const inGame = () => view.players.filter(p => p.in);
 
   function draw() {
-    if (view.phase !== 'table') { shown = null; popups = []; if (pop.open && popBall) close(); }
+    if (view.phase !== 'table') { shown = null; popups = []; if (pop.open && (popBall || popKind)) shut(); }
     ({ lobby, draw: spin, table })[view.phase]();
   }
+
+  function shut() { popBall = 0; popKind = ''; close(); }
+  const bar = () => R.bar(view.variant, view.mult > 1 ? `<span>Points x${view.mult}</span>` : '');
+  const wireRules = () => on('rules', () => rules(view.variant));
+  const signed = n => (n > 0 ? '+' : n < 0 ? '\u2212' : '') + Math.abs(n);
 
   async function share() {
     const b = $('#share');
@@ -176,24 +184,33 @@ window.KellyOnline = ({ app, pop, ball, esc, on, show, close, passPhone }) => {
     <div class="qr" role="img" aria-label="QR code for the link to this game">${qr()}</div>
     <div class="col"><button class="${enough ? '' : 'go'}" id="share">Send the link</button></div>
     ${people(view.players)}
+    <div class="pick"><span>${view.you.host ? 'Playing' : 'The host picked'}</span><b>${R.get(view.variant).name}</b><p>${R.get(view.variant).tag}</p>
+    <div class="row">${view.you.host ? '<button id="change">Change</button>' : ''}<button id="rules">Rules</button></div></div>
     <div class="col"><button class="go" id="start" ${enough ? '' : 'disabled'}>${enough ? `Start with ${view.players.length} players` : 'Waiting for players'}</button></div>
     <button class="link" id="leave">Leave</button>`;
-    on('share', share); on('start', () => send('start')); on('leave', leave); wirePeople();
+    on('share', share); on('start', () => send('start')); on('leave', leave); wirePeople(); wireRules(); on('change', choose);
+  }
+
+  function choose() {
+    show('calm rules', `<h2>Pick a game</h2><div class="col">${R.all.map(v => `<button data-v="${v.id}" aria-pressed="${v.id === view.variant}"><b>${v.name}</b><span>${v.tag}</span></button>`).join('')}</div><button class="link" id="back">Cancel</button>`);
+    on('back', close);
+    pop.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { close(); send('variant', { variant: b.dataset.v }); });
   }
 
   function spin() {
     if (view.you.ball != null) {
       const late = inGame().filter(p => !p.spun).map(p => p.name);
-      app.innerHTML = `<h1>Waiting</h1><p class="lead" role="status">${late.length ? `${esc(list(late))} still ${late.length > 1 ? 'have' : 'has'} to spin.` : 'Waiting for another player to join.'}</p>
+      app.innerHTML = `${bar()}<h1>Waiting</h1><p class="lead" role="status">${late.length ? `${esc(list(late))} still ${late.length > 1 ? 'have' : 'has'} to spin.` : 'Waiting for another player to join.'}</p>
       ${people(inGame(), p => p.spun ? ' is ready' : '')}
       <div class="row"><button id="mine">See my ball</button><button id="share">Send the link</button><button id="leave">Leave</button></div>`;
-      on('mine', mine); on('share', share); on('leave', leave); wirePeople();
+      on('mine', mine); on('share', share); on('leave', leave); wirePeople(); wireRules();
       return;
     }
     if ($('#spin')) return; // already on screen; other people spinning changes nothing here
-    app.innerHTML = `<h1>${esc(me().name)}</h1><div id="spot" class="big">${ball(0)}</div>
+    app.innerHTML = `${bar()}<h1>${esc(me().name)}</h1><div id="spot" class="big">${ball(0)}</div>
     <p class="lead" id="msg" role="status">Spin to get your secret ball. Keep your screen to yourself.</p>
     <div class="col"><button class="go" id="spin">Spin</button></div>`;
+    wireRules();
     on('spin', async () => {
       const b = $('#spin'), spot = $('#spot'), msg = $('#msg');
       held = true; b.disabled = true; b.textContent = 'Spinning'; msg.textContent = 'Round and round';
@@ -224,28 +241,31 @@ window.KellyOnline = ({ app, pop, ball, esc, on, show, close, passPhone }) => {
     const before = first ? view.sunk : shown.sunk;
     const added = view.sunk.filter(n => !before.includes(n));
     const back = before.filter(n => !view.sunk.includes(n));
-    shown = { g: view.g, sunk: view.sunk };
+    const was = first ? null : shown;
+    shown = { g: view.g, sunk: view.sunk, mine: view.you.ball, over: !!view.winner || view.nobody };
+    const simple = view.variant === 'last';
 
     const ps = inGame(), alive = ps.filter(p => !p.out), last = view.sunk.at(-1);
     const win = view.players.find(p => p.id === view.winner);
     let n = 0;
-    const rows = [1, 2, 3, 4, 5].map(r => `<div>${Array.from({ length: r }, () => {
+    const rows = (view.balls === 10 ? [1, 2, 3, 4] : [1, 2, 3, 4, 5]).map(r => `<div>${Array.from({ length: r }, () => {
       n++; const d = view.sunk.includes(n);
       return `<button data-b="${n}" aria-label="Sink ball ${n}" class="${d ? (added.includes(n) ? 'drop' : 'gone') : ''}" ${d ? 'disabled style="opacity:1"' : ''}>${ball(n)}</button>`;
     }).join('')}</div>`).join('');
-    app.innerHTML = `<h1>${win ? esc(win.name) + ' wins' : 'Tap a ball when it drops'}</h1>
+    app.innerHTML = `${bar()}<h1>${win ? esc(win.name) + ' wins' : view.nobody ? 'Nobody wins' : 'Tap a ball when it drops'}</h1>
     ${view.you.in ? '' : '<p class="lead"><b>This game started without you. You are in the next one.</b></p>'}
     <div class="rack">${rows}</div>
-    <p class="lead" role="status">${last ? `Last sunk: the ${last}. ${15 - view.sunk.length} on the table.` : 'All 15 on the table.'}</p>
-    <ul class="who" aria-label="Players">${ps.map(p => `<li class="${p.out ? 'out' : ''}"><b>${esc(p.name)}</b>${p.out ? ' had the ' + p.ball : ''}</li>`).join('')}</ul>
+    <p class="lead" role="status">${last ? `Last sunk: the ${last}. ${view.balls - view.sunk.length} on the table.` : `All ${view.balls} on the table.`}</p>
+    <ul class="who" aria-label="Players">${ps.map(p => `<li class="${p.out ? 'out' : ''}"><b>${esc(p.name)}</b>${p.score != null ? ` <i>${signed(p.score)}</i>` : ''}${p.lost.length ? ' had the ' + list(p.lost.map(String)) : ''}</li>`).join('')}</ul>
     <div class="row"><button id="undo" ${last ? '' : 'disabled'}>Undo last ball</button>${view.you.ball != null ? '<button id="mine">See my ball</button>' : ''}<button id="new">New game</button><button id="share">Send the link</button><button id="leave">Leave</button></div>`;
     app.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { b.disabled = true; b.style.opacity = .5; send('sink', { ball: +b.dataset.b }).then(v => { if (!v && b.isConnected) { b.disabled = false; b.style.opacity = ''; } }); });
     on('undo', () => send('undo', { ball: last }));
-    on('mine', mine); on('share', share); on('leave', leave);
+    on('mine', mine); on('share', share); on('leave', leave); wireRules();
     on('new', () => {
-      show('calm', '<h2>New game?</h2><p>This clears the table for everyone. Everybody in the room spins again.</p><button class="go" id="again">New game</button><button class="link" id="back">Cancel</button>');
-      on('again', () => { close(); send('again'); }); on('back', close);
+      show('calm', `<h2>New game?</h2><p>This clears the table for everyone. Everybody in the room spins again.</p><button class="go" id="again">New game</button>${view.you.host ? '<button id="setup">Change the game type</button>' : ''}<button class="link" id="back">Cancel</button>`);
+      on('again', () => { close(); send('again'); }); on('setup', () => { close(); send('setup'); }); on('back', close);
     });
+    if (!simple) return moments(was);
 
     // Full-screen moments, shown on every phone.
     if (back.length) {
@@ -259,6 +279,43 @@ window.KellyOnline = ({ app, pop, ball, esc, on, show, close, passPhone }) => {
       if (!pop.open || !popBall) setTimeout(() => { if (popups.length && (!pop.open || !popBall)) nextPopup(); }, 450);
     }
   }
+
+  // Full-screen moments for every game where it matters who sank the ball.
+  function moments(was) {
+    const a = view.ask[0];
+    if (a) { if (!pop.open || popKind !== 'ask' + a.ball) ask(a); return; }
+    if (popKind.startsWith('ask')) shut();
+    const over = view.winner || view.nobody;
+    if (!over && popKind === 'end') shut();
+    if (over) { if (was && !was.over) end(); return; }
+    if (was?.mine && view.you.ball !== was.mine) {
+      show('calm', '<h2>Your ball changed</h2><p>Make sure nobody is looking, then check your new number.</p><button class="go" id="see">Show my ball</button>');
+      on('see', reveal);
+    }
+  }
+  function ask(a) {
+    const owner = view.players.find(p => p.id === a.owner), who = view.variant === 'points' || !owner;
+    const name = owner && esc(owner.name);
+    popKind = 'ask' + a.ball;
+    show(owner ? '' : 'win', `${ball(a.ball)}<h2>${owner ? name : 'The ' + a.ball}</h2>
+    <p>${owner ? `${owner.id === view.you.id ? 'This was your ball' : `The ${a.ball} was ${name}'s ball`}. ` : 'This one wins for anyone. '}Who sank it?</p>
+    <div class="col">${who ? inGame().map(p => `<button data-by="${p.id}">${esc(p.name)}</button>`).join('')
+      : `<button class="go" data-by="${owner.id}">${name} did, and wins</button><button data-by="other">Someone else</button>`}</div>
+    <button id="oops">Wrong ball or a foul, undo</button>`);
+    const tap = fn => () => { pop.querySelectorAll('button').forEach(b => b.disabled = true); fn().then(v => { if (!v && view && pop.open) { pop.querySelectorAll('button').forEach(b => b.disabled = false); } }); };
+    pop.querySelectorAll('[data-by]').forEach(b => b.onclick = tap(() => send('answer', { ball: a.ball, by: b.dataset.by })));
+    on('oops', tap(() => send('undo', { ball: a.ball })));
+  }
+  function end() {
+    const w = view.players.find(p => p.id === view.winner), last = view.sunk.at(-1);
+    popKind = 'end';
+    show(w ? 'win' : 'calm', `${w ? ball(last) : ''}<h2>${w ? esc(w.name) + ' wins' : 'Nobody wins'}</h2>
+    <p>${w ? `${w.id === view.you.id ? 'You' : esc(w.name)} sank the ${last}.` : `Every secret ball was sunk by somebody else.${view.variant === 'points' ? ' The next round is worth double.' : ''}`}</p>
+    ${view.variant === 'points' ? `<ul class="who">${[...inGame()].sort((a, b) => b.score - a.score).map(p => `<li><b>${esc(p.name)}</b> ${signed(p.score)}</li>`).join('')}</ul>` : ''}
+    <button class="go" id="again">Play again</button><button id="back">Back to the table</button>`);
+    on('again', () => { shut(); send('again'); }); on('back', shut);
+  }
+  pop.addEventListener('cancel', e => { if (popKind.startsWith('ask')) e.preventDefault(); });
 
   function nextPopup() {
     const p = popups.shift();
@@ -279,12 +336,16 @@ window.KellyOnline = ({ app, pop, ball, esc, on, show, close, passPhone }) => {
     <button class="go" id="ok">${left > 1 ? 'Keep playing' : 'See who won'}</button><button id="oops">Wrong ball, undo</button>`);
     on('ok', nextPopup); on('oops', () => { nextPopup(); send('undo', { ball: p.ball }); });
   }
-  pop.addEventListener('close', () => { popBall = 0; });
+  pop.addEventListener('close', () => { if (!pop.open) { popBall = 0; popKind = ''; } });
 
   function mine() {
     show('calm', `<h2>Your ball</h2><p>Make sure nobody is looking.</p><button class="go" id="see">Show my ball</button><button class="link" id="back">Cancel</button>`);
     on('back', close);
-    on('see', () => { show('calm', `${ball(view.you.ball)}<p>You are the ${view.you.ball}.</p><button class="go" id="back">Hide it</button>`); on('back', close); });
+    on('see', reveal);
+  }
+  function reveal() {
+    show('calm', `${ball(view.you.ball)}<p>You are the ${view.you.ball}.</p><button class="go" id="back">Hide it</button>`);
+    on('back', close);
   }
   function leave() {
     show('calm', '<h2>Leave the game?</h2><p>You will lose your ball.</p><button class="go" id="yes">Leave</button><button class="link" id="back">Stay</button>');
